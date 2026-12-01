@@ -1,6 +1,7 @@
 ﻿Class cRestFieldCompatibility_Mixin is a Mixin
 
-    Procedure AddConstrain String sConstrain String sFilterType
+    // Adds a filter on this field. Always returns True: every value is accepted
+    Function AddConstrain String sConstrain String sFilterType Returns Boolean
         Integer iFile iField eMode
         Handle hoServer
 
@@ -10,7 +11,7 @@
 
         //Only constrain fields that have data binding
         If (iFile = 0) Begin
-            Procedure_Return
+            Function_Return True
         End
 
         //Check what type of constrain we need to use
@@ -29,12 +30,16 @@
         Else If (sFilterType = "NE") Begin
             Move (NE) to eMode
         End
+        Else If (sFilterType = "CONTAINS") Begin
+            Move C_DbConstraint_Contains to eMode
+        End
         Else Begin
             Move (EQ) to eMode
         End
 
         Send Add_Value_Constraint of hoServer iFile iField eMode sConstrain
-    End_Procedure
+        Function_Return True
+    End_Function
 
     //Modifies the global buffer of the field, only really used to perform finds on the data dictionary
     Procedure SetFieldGlobalValue String sValue

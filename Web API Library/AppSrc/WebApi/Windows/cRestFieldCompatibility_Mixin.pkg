@@ -1,10 +1,42 @@
 ﻿Class cRestFieldCompatibility_Mixin is a Mixin
 
-    Procedure AddConstrain String sConstrain String sFilterType
-        Integer iFile iField
+    // True when sValue matches sPattern: a "9" in sPattern stands for one digit, any other character must match exactly
+    { Visibility = Private }
+    Function MatchesPattern String sValue String sPattern Returns Boolean
+        Integer iPos iLength
+        String sPatternChar sChar
+
+        Move (Length(sPattern)) to iLength
+        If (Length(sValue) <> iLength) Begin
+            Function_Return False
+        End
+
+        For iPos from 1 to iLength
+            Move (Mid(sPattern, 1, iPos)) to sPatternChar
+            Move (Mid(sValue, 1, iPos)) to sChar
+            If (sPatternChar = "9") Begin
+                If (not("0123456789" contains sChar)) Begin
+                    Function_Return False
+                End
+            End
+            Else If (sChar <> sPatternChar) Begin
+                Function_Return False
+            End
+        Loop
+
+        Function_Return True
+    End_Function
+
+    // Adds a filter on this field. Returns False, without adding anything, when sConstrain is not a valid value for it.
+    // Accepted values per field type when SQL filters are used:
+    //   DF_BCD must be a plain number: optional "-", digits, and for fields with decimals one "." between digits.
+    //   DF_DATE must be YYYY-MM-DD, DF_DATETIME YYYY-MM-DD optionally followed by " " or "T" and HH:MM[:SS[.m[m[m]]]].
+    //   Other values are quoted as text.
+    Function AddConstrain String sConstrain String sFilterType Returns Boolean
+        Integer iFile iField iLength iPos
         Integer eFieldType
         Handle hoMainDD hoServer
-        String sSqlFilter
+        String sSqlFilter sDigits sDriver sLike
 
         Get Main_DD to hoMainDD
         Get Server to hoServer
@@ -13,19 +45,62 @@
 
         //Only constrain fields that have data binding
         If (iFile = 0) Begin
-            Procedure_Return
+            Function_Return True
         End
 
         Get peFieldType to eFieldType
+        // contains is a text match: reject it on non-text fields (both SQL and Vconstrain paths)
+        If (sFilterType = "CONTAINS" and eFieldType <> DF_ASCII and eFieldType <> DF_TEXT) Begin
+            Function_Return False
+        End
 
         // Check if we can use sql filters. Only apply them to the main dd.
         If (hoMainDD = hoServer and SupportsSQLFilters(hoMainDD)) Begin
-            Get psSQLFilter of hoMainDD to sSqlFilter
-
-            If (eFieldType = DF_ASCII or eFieldType = DF_TEXT) Begin
-                Get SQLEscapedStr of hoMainDD sConstrain to sConstrain
-                Move ("'" + sConstrain + "'") to sConstrain
+            If (eFieldType = DF_BCD) Begin
+                Move sConstrain to sDigits
+                If (Left(sDigits, 1) = "-") Begin
+                    Move (Right(sDigits, Length(sDigits) - 1)) to sDigits
+                End
+                Move (Pos(".", sDigits)) to iPos
+                If (iPos > 1 and iPos < Length(sDigits) and piPrecision(Self) > 0) Begin
+                    Move (Replace(".", sDigits, "")) to sDigits
+                End
+                If (sDigits = "" or not(MatchesPattern(Self, sDigits, Repeat("9", Length(sDigits))))) Begin
+                    Function_Return False
+                End
             End
+            Else Begin
+                If (eFieldType = DF_DATE or eFieldType = DF_DATETIME) Begin
+                    // DateTime values go in as ISO 8601 with "T" and seconds: the form SQL reads the same under every language setting
+                    If (eFieldType = DF_DATETIME) Begin
+                        Move (Replace(" ", sConstrain, "T")) to sConstrain
+                    End
+                    Move (Length(sConstrain)) to iLength
+                    If (not(iLength = 10 or (eFieldType = DF_DATETIME and (iLength = 16 or iLength = 19 or (iLength >= 21 and iLength <= 23)))) or ;
+                        not(MatchesPattern(Self, sConstrain, Left("9999-99-99T99:99:99.999", iLength)))) Begin
+                        Function_Return False
+                    End
+                    If (eFieldType = DF_DATETIME and iLength < 19) Begin
+                        Move (sConstrain + Right("T00:00:00", 19 - iLength)) to sConstrain
+                    End
+                End
+
+                If (Pos("\", sConstrain) > 0) Begin
+                    Get_Attribute DF_FILE_DRIVER of iFile to sDriver
+                    Move (Uppercase(sDriver)) to sDriver
+                    If (sDriver <> "MSSQLDRV" and sDriver <> "DB2_DRV") Begin
+                        Function_Return False
+                    End
+                End
+
+                // CONTAINS is passed as is: SQLStrLike builds the LIKE expression
+                If (sFilterType <> "CONTAINS") Begin
+                    Get SQLEscapedStr of hoMainDD sConstrain to sConstrain
+                    Move ("'" + sConstrain + "'") to sConstrain
+                End
+            End
+
+            Get psSQLFilter of hoMainDD to sSqlFilter
 
             //Check what type of constrain we need to use
             If (sFilterType = "GE") Begin
@@ -42,6 +117,11 @@
             End
             Else If (sFilterType = "NE") Begin
                 Get SQLStrAppend of hoMainDD sSqlFilter (SQLStrFileFieldName(hoMainDD, iField) + " != " + sConstrain) to sSqlFilter
+            End
+            Else If (sFilterType = "CONTAINS") Begin
+                // SQLStrLike escapes the value itself and adds the column name, LIKE and ESCAPE
+                Get SQLStrLike of hoMainDD iField sConstrain to sLike
+                Get SQLStrAppend of hoMainDD sSqlFilter sLike to sSqlFilter
             End
             Else Begin
                 Get SQLStrAppend of hoMainDD sSqlFilter (SQLStrFileFieldName(hoMainDD, iField) + " = " + sConstrain) to sSqlFilter
@@ -63,11 +143,16 @@
             Else If (sFilterType = "LE") Begin
                 Vconstrain iFile iField LE sConstrain
             End
+            Else If (sFilterType = "CONTAINS") Begin
+                Vconstrain iFile iField contains sConstrain
+            End
             Else Begin
                 Vconstrain iFile iField EQ sConstrain
             End
         End
-    End_Procedure
+
+        Function_Return True
+    End_Function
 
     //Modifies the global buffer of the field, only really used to perform finds on the data dictionary
     Procedure SetFieldGlobalValue String sValue
