@@ -68,6 +68,11 @@ Class cRestDataset is a cBaseRestDataset
         //Map the query params and set the constrains
         Send HandleQueryParams (&webapicallcontext) hoExposedDataObjects
 
+        //A rejected query param ends the request before any record is searched
+        If (webapicallcontext.bErr) Begin
+            Procedure_Return
+        End
+
         //Should always be called after HandleQueryParams. Because these property are set there based on the query params.
         Move webapicallcontext.iLimit to iLimit
         Move webapicallcontext.iOffset to iOffset
@@ -570,9 +575,9 @@ Class cRestDataset is a cBaseRestDataset
     //This procedure should be responsible for applying filters
     Procedure HandleQueryParams tWebApiCallContext ByRef webapicallcontext Handle[] hoExposedDataObjects
         Handle hoDD
-        String sQueryParam sFilterType
+        String sQueryParam sFilterType sFieldName
         Integer iIndex iFile iLimit iAmountOfDataObjects iPos iFoundIndex iOffset
-        Boolean bFilterable
+        Boolean bFilterable bValid
         tWebQueryParams[] requestParams
         tWebQueryParams dummySearch
 
@@ -637,9 +642,21 @@ Class cRestDataset is a cBaseRestDataset
                         Move "LT" to sFilterType
                         Move (Replace("(LT)", sQueryParam, "")) to sQueryParam
                     End
+                    Else If (Pos("(contains)", sQueryParam, 0) <> 0) Begin
+                        Move "CONTAINS" to sFilterType
+                        Move (Replace("(contains)", sQueryParam, "")) to sQueryParam
+                    End
 
-                    //Add the constrain
-                    Send AddConstrain of hoExposedDataObjects[iIndex] sQueryParam sFilterType
+                    // Add the constrain. The field rejects values that are not valid for its type
+                    Get AddConstrain of hoExposedDataObjects[iIndex] sQueryParam sFilterType to bValid
+                    If (not(bValid)) Begin
+                        Get FieldName of hoExposedDataObjects[iIndex] to sFieldName
+                        Move True to webapicallcontext.bErr
+                        Move C_WEBAPI_BADREQUEST to webapicallcontext.iStatusCode
+                        Move "Bad Request" to webapicallcontext.sShortStatusMessage
+                        Move (SFormat("Invalid value for filter '%1'", sFieldName)) to webapicallcontext.sErrorMessage
+                        Procedure_Return
+                    End
                     Move (iFoundIndex + 1) to iFoundIndex
                 Loop
             End
