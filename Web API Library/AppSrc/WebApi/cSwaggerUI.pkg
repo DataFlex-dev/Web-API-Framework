@@ -1,4 +1,8 @@
-﻿Use cWebBaseControl.pkg
+﻿#IFDEF IS$CROSS_PLATFORM
+Use WebUI\cWebBaseControl.pkg
+#ELSE
+Use cWebBaseControl.pkg
+#ENDIF
 
 Class cSwaggerUI is a cWebBaseControl
 

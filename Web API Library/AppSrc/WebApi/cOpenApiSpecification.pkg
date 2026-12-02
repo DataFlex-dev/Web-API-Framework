@@ -1,7 +1,6 @@
 ﻿Use WebApi\cWebApiAuthModifier.pkg
 Use WebApi\cRestField.pkg
 Use WebApi\cWebApiCustomEndpoint.pkg
-Use WebApi\cWebApi.pkg
 Use WebApi\cRestDataset.pkg
 
 #IFDEF IS$CROSS_PLATFORM
