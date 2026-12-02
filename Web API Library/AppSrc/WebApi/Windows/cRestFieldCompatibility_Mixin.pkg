@@ -33,7 +33,7 @@
     //   DF_DATE must be YYYY-MM-DD, DF_DATETIME YYYY-MM-DD optionally followed by " " or "T" and HH:MM[:SS[.m[m[m]]]].
     //   Other values are quoted as text.
     Function AddConstrain String sConstrain String sFilterType Returns Boolean
-        Integer iFile iField iLength iPos
+        Integer iFile iField iLength iPos iPrecision
         Integer eFieldType
         Handle hoMainDD hoServer
         String sSqlFilter sDigits sDriver sLike
@@ -62,7 +62,8 @@
                     Move (Right(sDigits, Length(sDigits) - 1)) to sDigits
                 End
                 Move (Pos(".", sDigits)) to iPos
-                If (iPos > 1 and iPos < Length(sDigits) and piPrecision(Self) > 0) Begin
+                Get piPrecision to iPrecision
+                If (iPos > 1 and iPos < Length(sDigits) and iPrecision > 0) Begin
                     Move (Replace(".", sDigits, "")) to sDigits
                 End
                 If (sDigits = "" or not(MatchesPattern(Self, sDigits, Repeat("9", Length(sDigits))))) Begin

@@ -1,4 +1,14 @@
 ﻿Use WebApi\cBaseRestDataset.pkg
+#IFDEF IS$CROSS_PLATFORM
+Use WebUI\WebAppGlobalObjectHandles.pkg // ghoWebSessionManager
+#ELSE
+Use WebAppGlobalObjectHandles.pkg // ghoWebSessionManager
+#ENDIF
+
+// Implemented by the session manager (ghoWebSessionManager); declared here so the endpoint compiles without one
+Register_Function UserLogin String sLoginName String sPassword Returns Boolean
+Register_Function UserRegister String sLoginName String sPassword Returns Boolean
+Register_Function RecreateSession Returns Boolean
 
 {OverrideProperty=pbAllowRead Visibility=Private}
 {OverrideProperty=pbAllowCreate Visibility=Private}
